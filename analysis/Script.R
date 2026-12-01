@@ -170,38 +170,61 @@ write_csv(
 ############Table 1####################
 # Summarize flake data
 # Flakes do not have a Thickness column, so NA is assigned to keep dimensions consistent
-flake_summary <- flakes %>%
-  summarize(
-    Artifact = "Flakes",
-    `Sample Size` = n(),
-    `Average Length` = mean(Length, na.rm = TRUE),
-    `SD Length` = sd(Length, na.rm = TRUE),
-    `Average Width` = mean(Width, na.rm = TRUE),
-    `SD Width` = sd(Width, na.rm = TRUE),
-    `Average Thickness` = NA_real_,
-    `SD Thickness` = NA_real_,
-    `Average Mass` = mean(Mass, na.rm = TRUE),
-    `SD Mass` = sd(Mass, na.rm = TRUE)
-  )
 
-# Summarize nodule data
-# Note that nodule mass is recorded under the column name Weight
-nodule_summary <- nodules %>%
-  summarize(
-    Artifact = "Nodules",
-    `Sample Size` = n(),
-    `Average Length` = mean(Length, na.rm = TRUE),
-    `SD Length` = sd(Length, na.rm = TRUE),
-    `Average Width` = mean(Width, na.rm = TRUE),
-    `SD Width` = sd(Width, na.rm = TRUE),
-    `Average Thickness` = mean(Thickness, na.rm = TRUE),
-    `SD Thickness` = sd(Thickness, na.rm = TRUE),
-    `Average Mass` = mean(Weight, na.rm = TRUE),
-    `SD Mass` = sd(Weight, na.rm = TRUE)
-  )
+# Identify unique flake and nodule IDs present in dat
+unique_flake_ids <- dat %>%
+  pull(flake_id) %>%
+  unique()
 
-# Summarize and round all numeric columns to two decimal places
-summary_table_data <- bind_rows(flake_summary, nodule_summary) %>%
+unique_nodule_ids <- dat %>%
+  pull(nodule_id) %>%
+  unique()
+
+# Filter flakes and nodules to unique items used in dat
+unique_flakes <- flakes %>%
+  filter(flake_id %in% unique_flake_ids)
+
+unique_nodules <- nodules %>%
+  filter(nodule_id %in% unique_nodule_ids)
+
+# Helper function to summarize flakes or nodules
+summarize_artifacts <- function(df, label, prefix, has_thickness = FALSE) {
+  len_col <- sym(paste0(prefix, "_length"))
+  wid_col <- sym(paste0(prefix, "_width"))
+  mass_col <- sym(paste0(prefix, "_mass"))
+  thick_col <- if (has_thickness) sym(paste0(prefix, "_thickness")) else NULL
+  
+  thick_avg <- if (has_thickness) mean(!!thick_col, na.rm = TRUE) else NA_real_
+  thick_sd <- if (has_thickness) sd(!!thick_col, na.rm = TRUE) else NA_real_
+  
+  df %>%
+    summarize(
+      Artifact = label,
+      `Sample Size` = n(),
+      `Average Length` = mean(!!len_col, na.rm = TRUE),
+      `SD Length` = sd(!!len_col, na.rm = TRUE),
+      `Average Width` = mean(!!wid_col, na.rm = TRUE),
+      `SD Width` = sd(!!wid_col, na.rm = TRUE),
+      `Average Thickness` = thick_avg,
+      `SD Thickness` = thick_sd,
+      `Average Mass` = mean(!!mass_col, na.rm = TRUE),
+      `SD Mass` = sd(!!mass_col, na.rm = TRUE)
+    )
+}
+
+# Build summary rows
+flake_summary <- summarize_artifacts(flakes, "Flakes (All)", "f", has_thickness = FALSE)
+nodule_summary <- summarize_artifacts(nodules, "Nodules (All)", "n", has_thickness = FALSE)
+unique_flake_summary <- summarize_artifacts(unique_flakes, "Flakes (Unique in dat)", "f", has_thickness = FALSE)
+unique_nodule_summary <- summarize_artifacts(unique_nodules, "Nodules (Unique in dat)", "n", has_thickness = FALSE)
+
+# Combine all four rows and round numeric columns to two decimal places
+summary_table_data <- bind_rows(
+  flake_summary,
+  nodule_summary,
+  unique_flake_summary,
+  unique_nodule_summary
+) %>%
   mutate(across(where(is.numeric), ~ round(.x, 2)))
 
 # Export
@@ -209,6 +232,51 @@ write_csv(
   summary_table_data,
   "output/Table_1_metrics.csv"
 )
+
+
+# Compute flatness index for selected (unique) flakes and nodules
+unique_flakes_flat <- unique_flakes %>%
+  mutate(flatness = (f_length * f_width) / (f_mass^(2 / 3)))
+
+unique_nodules_flat <- unique_nodules %>%
+  mutate(flatness = (n_length * n_width) / (n_mass^(2 / 3)))
+
+# Summarize median and interquartile range (IQR) for each group
+flatness_summary <- bind_rows(
+  unique_flakes_flat %>%
+    summarize(
+      Artifact = "Flakes (Unique in dat)",
+      n = sum(!is.na(flatness)),
+      median = median(flatness, na.rm = TRUE),
+      q25 = quantile(flatness, 0.25, na.rm = TRUE),
+      q75 = quantile(flatness, 0.75, na.rm = TRUE),
+      iqr = IQR(flatness, na.rm = TRUE)
+    ),
+  unique_nodules_flat %>%
+    summarize(
+      Artifact = "Nodules (Unique in dat)",
+      n = sum(!is.na(flatness)),
+      median = median(flatness, na.rm = TRUE),
+      q25 = quantile(flatness, 0.25, na.rm = TRUE),
+      q75 = quantile(flatness, 0.75, na.rm = TRUE),
+      iqr = IQR(flatness, na.rm = TRUE)
+    )
+) %>%
+  mutate(across(where(is.numeric), ~ round(.x, 2)))
+
+print(flatness_summary)
+
+# Mann-Whitney U test comparing flatness between selected flakes and nodules
+mw_test <- wilcox.test(
+  unique_flakes_flat$flatness,
+  unique_nodules_flat$flatness,
+  exact = FALSE
+)
+
+print(mw_test)
+
+# Note: wilcox.test() reports W, which equals the Mann-Whitney U statistic
+# for two independent samples.
 
 
 ############kinship figure######################
