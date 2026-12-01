@@ -1,5 +1,5 @@
 Artifact,Sample Size,Average Length,SD Length,Average Width,SD Width,Average Thickness,SD Thickness,Average Mass,SD Mass
 Flakes (All),100,60.43,17.43,41.4,14.11,NA,NA,31.15,37.64
-Nodules (All),251,158.06,22.74,116.75,18.32,NA,NA,1222.5,434.26
+Nodules (All),251,158.06,22.74,116.75,18.32,78.94,17.37,1222.5,434.26
 Flakes (Unique in dat),69,61.33,17.4,41.74,13.1,NA,NA,33.22,39.58
-Nodules (Unique in dat),50,161.47,22.4,117.18,19.68,NA,NA,1223.93,411.92
+Nodules (Unique in dat),50,161.47,22.4,117.18,19.68,79.62,16.72,1223.93,411.92
